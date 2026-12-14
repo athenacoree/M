@@ -75,6 +75,8 @@ class WifiDirectSyncEngine(private val context: Context) {
     private val discoveredMDevices = mutableSetOf<String>()
     private var connectAttemptedFor = mutableSetOf<String>()
     private var socketJob: Job? = null
+    @Volatile private var activeServerSocket: ServerSocket? = null
+    @Volatile private var activeClientSocket: Socket? = null
     private var discoveryLoopJob: Job? = null
 
     private val p2pReceiver =
@@ -259,11 +261,17 @@ class WifiDirectSyncEngine(private val context: Context) {
                 this.deviceAddress = deviceAddress
                 wps.setup = WpsInfo.PBC
             }
-        mgr.connect(ch, config, null)
+        mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() = Unit
+            override fun onFailure(reason: Int) {
+                connectAttemptedFor.remove(deviceAddress)
+                if (isStarted) _state.value = WifiDirectState.DISCOVERING
+            }
+        })
     }
 
     private fun startSocketSession(info: WifiP2pInfo) {
-        socketJob?.cancel()
+        closeSocket()
         socketJob =
             scope.launch {
                 _state.value = WifiDirectState.CONNECTED
@@ -273,16 +281,19 @@ class WifiDirectSyncEngine(private val context: Context) {
                     try {
                         if (info.isGroupOwner) {
                             serverSocket = ServerSocket(P2P_PORT)
+                            activeServerSocket = serverSocket
                             socket = serverSocket.accept()
                         } else {
                             delay(600L)
                             socket = Socket()
+                            activeClientSocket = socket
                             socket.connect(
                                 InetSocketAddress(info.groupOwnerAddress.hostAddress, P2P_PORT),
                                 4000,
                             )
                         }
                         val activeSocket = socket ?: continue
+                        activeClientSocket = activeSocket
                         val reader = BufferedReader(InputStreamReader(activeSocket.getInputStream()))
                         val writer = BufferedWriter(OutputStreamWriter(activeSocket.getOutputStream()))
 
@@ -304,14 +315,10 @@ class WifiDirectSyncEngine(private val context: Context) {
                     } catch (_: Exception) {
                         delay(2000L)
                     } finally {
-                        try {
-                            socket?.close()
-                        } catch (_: Exception) {
-                        }
-                        try {
-                            serverSocket?.close()
-                        } catch (_: Exception) {
-                        }
+                        try { socket?.close() } catch (_: Exception) { }
+                        try { serverSocket?.close() } catch (_: Exception) { }
+                        if (activeClientSocket === socket) activeClientSocket = null
+                        if (activeServerSocket === serverSocket) activeServerSocket = null
                     }
                 }
             }
@@ -320,6 +327,10 @@ class WifiDirectSyncEngine(private val context: Context) {
     private fun closeSocket() {
         socketJob?.cancel()
         socketJob = null
+        try { activeClientSocket?.close() } catch (_: Exception) { }
+        activeClientSocket = null
+        try { activeServerSocket?.close() } catch (_: Exception) { }
+        activeServerSocket = null
     }
 
     private fun encodeWireLine(pulse: LocalDevicePulse): String {
