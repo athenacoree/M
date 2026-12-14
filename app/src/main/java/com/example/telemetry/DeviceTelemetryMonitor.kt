@@ -48,22 +48,22 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class TelemetrySnapshot(
-    val batteryPercent: Int = 85,
+    val batteryPercent: Int = 0,
     val isCharging: Boolean = false,
-    val batteryTempTenthsC: Int = 300,
-    val isScreenOn: Boolean = true,
+    val batteryTempTenthsC: Int = 0,
+    val isScreenOn: Boolean = false,
     val networkType: NetworkType = NetworkType.NONE,
     val wifiSignalBars: Int = 0,
     val mobileSignalBars: Int = 0,
     val mobileNetworkGen: MobileNetworkGen = MobileNetworkGen.GENERIC,
     val ringerMode: RingerModeState = RingerModeState.NORMAL,
-    val activeApp: AppActivity = AppActivity.M_APP,
+    val activeApp: AppActivity = AppActivity.IDLE,
     val inAppAction: InAppAction = InAppAction.ACTIVE,
     val activeAppLabel: String? = null,
     val musicStatus: MusicStatus = MusicStatus.NONE,
     val headphoneType: HeadphoneType = HeadphoneType.NONE,
-    val mediaVolumePercent: Int = 50,
-    val ambientLight: AmbientLightState = AmbientLightState.INDOOR,
+    val mediaVolumePercent: Int = 0,
+    val ambientLight: AmbientLightState = AmbientLightState.UNKNOWN,
     val motionState: MotionState = MotionState.STILL,
     val hasUsageAccess: Boolean = false,
     val hasAccessibilityEnabled: Boolean = false,
@@ -91,7 +91,6 @@ class DeviceTelemetryMonitor(private val context: Context) {
 
     private var isStarted = false
     private var pollingJob: Job? = null
-    private var lastKnownMusicPlayer: AppActivity? = null
     private var usesLinearAccel = false
     private val gravity = FloatArray(3)
     private var motionEma = 0f
@@ -307,16 +306,20 @@ class DeviceTelemetryMonitor(private val context: Context) {
     private fun parseBatteryIntent(intent: Intent) {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        val percent =
-            if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100)
-            else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        val fallbackPercent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val percent = when {
+            level >= 0 && scale > 0 -> ((level * 100) / scale).coerceIn(0, 100)
+            fallbackPercent in 0..100 -> fallbackPercent
+            else -> return
+        }
 
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging =
             status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
 
-        val temp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300).coerceIn(100, 600)
+        val rawTemp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
+        val temp = rawTemp.takeIf { it in 100..600 } ?: 0
 
         _snapshot.update {
             it.copy(
@@ -449,8 +452,8 @@ class DeviceTelemetryMonitor(private val context: Context) {
                 }
             } else {
                 @Suppress("DEPRECATION")
-                val fallbackRssi = wifiManager?.connectionInfo?.rssi ?: -65
-                when {
+                val fallbackRssi = wifiManager?.connectionInfo?.rssi ?: Int.MIN_VALUE
+                if (fallbackRssi == Int.MIN_VALUE || fallbackRssi == -127) 0 else when {
                     fallbackRssi >= -55 -> 4
                     fallbackRssi >= -67 -> 3
                     fallbackRssi >= -78 -> 2
@@ -469,12 +472,12 @@ class DeviceTelemetryMonitor(private val context: Context) {
                 }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 try {
-                    (telephonyManager?.signalStrength?.level ?: 2).coerceIn(1, 4)
+                    (telephonyManager?.signalStrength?.level ?: 0).coerceIn(0, 4)
                 } catch (_: Exception) {
-                    2
+                    0
                 }
             } else {
-                2
+                0
             }
 
         val mobileGen =
@@ -497,7 +500,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
                     TelephonyManager.NETWORK_TYPE_HSUPA,
                     TelephonyManager.NETWORK_TYPE_HSPA,
                     TelephonyManager.NETWORK_TYPE_HSPAP -> MobileNetworkGen.G3
-                    else -> if (unmeteredCellular) MobileNetworkGen.G5 else MobileNetworkGen.GENERIC
+                    else -> MobileNetworkGen.GENERIC
                 }
             }
 
@@ -530,7 +533,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
             when {
                 hasA11y && a11yCtx != null -> a11yCtx.packageName
                 hasUsage -> detectForegroundPackage()
-                else -> context.packageName
+                else -> null
             }
 
         val detectedApp =
@@ -538,17 +541,8 @@ class DeviceTelemetryMonitor(private val context: Context) {
                 !screenOn -> AppActivity.IDLE
                 hasA11y && a11yCtx != null -> a11yCtx.appActivity
                 hasUsage && foregroundPkg != null -> AppActivity.fromPackageName(foregroundPkg)
-                else -> AppActivity.M_APP
+                else -> AppActivity.OTHER
             }
-
-        if (
-            detectedApp == AppActivity.LARK_PLAYER ||
-                detectedApp == AppActivity.SPOTIFY ||
-                detectedApp == AppActivity.YOUTUBE_MUSIC ||
-                detectedApp == AppActivity.YOUTUBE
-        ) {
-            lastKnownMusicPlayer = detectedApp
-        }
 
         val inCall =
             audioManager.mode == AudioManager.MODE_IN_CALL ||
@@ -558,12 +552,9 @@ class DeviceTelemetryMonitor(private val context: Context) {
         val musicStatus =
             when {
                 !mediaPlaying -> MusicStatus.NONE
-                detectedApp == AppActivity.LARK_PLAYER || lastKnownMusicPlayer == AppActivity.LARK_PLAYER ->
-                    MusicStatus.LARK_PLAYER
-                detectedApp == AppActivity.SPOTIFY || lastKnownMusicPlayer == AppActivity.SPOTIFY ->
-                    MusicStatus.SPOTIFY
-                detectedApp == AppActivity.YOUTUBE_MUSIC || lastKnownMusicPlayer == AppActivity.YOUTUBE_MUSIC ->
-                    MusicStatus.YOUTUBE_MUSIC
+                detectedApp == AppActivity.LARK_PLAYER -> MusicStatus.LARK_PLAYER
+                detectedApp == AppActivity.SPOTIFY -> MusicStatus.SPOTIFY
+                detectedApp == AppActivity.YOUTUBE_MUSIC -> MusicStatus.YOUTUBE_MUSIC
                 detectedApp == AppActivity.YOUTUBE -> MusicStatus.YOUTUBE
                 else -> MusicStatus.PLAYING
             }

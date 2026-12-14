@@ -245,7 +245,7 @@ object BleProtocol {
             val fallbackBattery =
                 existingDevice?.batteryPercent
                     ?: fallbackMeta?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100)
-                    ?: 85
+                    ?: 0
             val fallbackCharging =
                 existingDevice?.isCharging ?: (fallbackMeta?.groupValues?.getOrNull(2) == "C")
 
@@ -257,12 +257,12 @@ object BleProtocol {
                         bleBroadcastName = rawDeviceName ?: buildBleName(LocalDevicePulse(customName = finalName, batteryPercent = fallbackBattery, isCharging = fallbackCharging)),
                         batteryPercent = fallbackBattery,
                         isCharging = fallbackCharging,
-                        isScreenOn = true,
+                        isScreenOn = false,
                         networkType = NetworkType.NONE,
                         ringerMode = RingerModeState.NORMAL,
                         mood = MoodTag.NONE,
-                        activeApp = AppActivity.M_APP,
-                        inAppAction = InAppAction.ACTIVE,
+                        activeApp = AppActivity.IDLE,
+                        inAppAction = InAppAction.SCREEN_OFF,
                         musicStatus = MusicStatus.NONE,
                         rssi = rssi,
                         lastSeenMillis = nowMillis,

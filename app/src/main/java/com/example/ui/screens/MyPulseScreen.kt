@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -112,6 +113,7 @@ fun MyPulseScreen(
     var expandConnection by remember { mutableStateOf(false) }
     var expandDetection by remember { mutableStateOf(false) }
     var expandMood by remember { mutableStateOf(false) }
+    var showCreatorName by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -228,11 +230,13 @@ fun MyPulseScreen(
                                 accent = SkyBlueLight,
                             )
                         }
-                        GlassBadgeChip(
-                            icon = tempIcon(),
-                            label = formatBatteryTempLabel(pulse.batteryTempTenthsC),
-                            accent = if (pulse.batteryTempTenthsC >= 390) CoralGlow else SkyAzure,
-                        )
+                        if (pulse.batteryTempTenthsC > 0) {
+                            GlassBadgeChip(
+                                icon = tempIcon(),
+                                label = formatBatteryTempLabel(pulse.batteryTempTenthsC),
+                                accent = if (pulse.batteryTempTenthsC >= 390) CoralGlow else SkyAzure,
+                            )
+                        }
                     }
                 }
             }
@@ -437,6 +441,23 @@ fun MyPulseScreen(
                             Text("Acceso de uso (respaldo)")
                         }
                     }
+                }
+            }
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.clickable { showCreatorName = !showCreatorName }.testTag("creator_credit_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("Creado por MBM", style = MaterialTheme.typography.labelMedium, color = tokens.textMuted)
+                        Icon(imageVector = Icons.Rounded.Add, contentDescription = "Mostrar nombre", tint = tokens.textMuted, modifier = Modifier.size(16.dp))
+                    }
+                    if (showCreatorName) Text("Marlon Baez Mendez", style = MaterialTheme.typography.labelSmall, color = tokens.textMuted, modifier = Modifier.testTag("creator_credit_name"))
                 }
             }
         }
