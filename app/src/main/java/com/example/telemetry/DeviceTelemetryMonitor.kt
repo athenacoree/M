@@ -91,7 +91,6 @@ class DeviceTelemetryMonitor(private val context: Context) {
 
     private var isStarted = false
     private var pollingJob: Job? = null
-    private var lastKnownMusicPlayer: AppActivity? = null
     private var usesLinearAccel = false
     private val gravity = FloatArray(3)
     private var motionEma = 0f
@@ -307,9 +306,12 @@ class DeviceTelemetryMonitor(private val context: Context) {
     private fun parseBatteryIntent(intent: Intent) {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        val percent =
-            if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100)
-            else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        val fallbackPercent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val percent = when {
+            level >= 0 && scale > 0 -> ((level * 100) / scale).coerceIn(0, 100)
+            fallbackPercent in 0..100 -> fallbackPercent
+            else -> return
+        }
 
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging =
@@ -531,7 +533,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
             when {
                 hasA11y && a11yCtx != null -> a11yCtx.packageName
                 hasUsage -> detectForegroundPackage()
-                else -> context.packageName
+                else -> null
             }
 
         val detectedApp =
@@ -539,17 +541,8 @@ class DeviceTelemetryMonitor(private val context: Context) {
                 !screenOn -> AppActivity.IDLE
                 hasA11y && a11yCtx != null -> a11yCtx.appActivity
                 hasUsage && foregroundPkg != null -> AppActivity.fromPackageName(foregroundPkg)
-                else -> AppActivity.M_APP
+                else -> AppActivity.OTHER
             }
-
-        if (
-            detectedApp == AppActivity.LARK_PLAYER ||
-                detectedApp == AppActivity.SPOTIFY ||
-                detectedApp == AppActivity.YOUTUBE_MUSIC ||
-                detectedApp == AppActivity.YOUTUBE
-        ) {
-            lastKnownMusicPlayer = detectedApp
-        }
 
         val inCall =
             audioManager.mode == AudioManager.MODE_IN_CALL ||
@@ -559,12 +552,9 @@ class DeviceTelemetryMonitor(private val context: Context) {
         val musicStatus =
             when {
                 !mediaPlaying -> MusicStatus.NONE
-                detectedApp == AppActivity.LARK_PLAYER || lastKnownMusicPlayer == AppActivity.LARK_PLAYER ->
-                    MusicStatus.LARK_PLAYER
-                detectedApp == AppActivity.SPOTIFY || lastKnownMusicPlayer == AppActivity.SPOTIFY ->
-                    MusicStatus.SPOTIFY
-                detectedApp == AppActivity.YOUTUBE_MUSIC || lastKnownMusicPlayer == AppActivity.YOUTUBE_MUSIC ->
-                    MusicStatus.YOUTUBE_MUSIC
+                detectedApp == AppActivity.LARK_PLAYER -> MusicStatus.LARK_PLAYER
+                detectedApp == AppActivity.SPOTIFY -> MusicStatus.SPOTIFY
+                detectedApp == AppActivity.YOUTUBE_MUSIC -> MusicStatus.YOUTUBE_MUSIC
                 detectedApp == AppActivity.YOUTUBE -> MusicStatus.YOUTUBE
                 else -> MusicStatus.PLAYING
             }
