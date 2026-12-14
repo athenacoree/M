@@ -1,0 +1,6 @@
+{
+  "name": "M",
+  "description": "Comparte en tiempo real batería, red, app activa, actividad, distancia y música por Bluetooth BLE.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

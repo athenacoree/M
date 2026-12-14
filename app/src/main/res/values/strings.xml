@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">M</string>
+    <string name="nav_nearby">Cerca</string>
+    <string name="nav_my_pulse">Tú</string>
+    <string name="service_notification_channel_name">Pulso BLE en vivo</string>
+    <string name="service_notification_title">M compartiendo estado</string>
+    <string name="service_notification_text">Enviando batería, red y actividad por Bluetooth BLE</string>
+    <string name="default_device_name">Mi Teléfono</string>
+    <string name="accessibility_service_label">M · Detección de actividad</string>
+    <string name="accessibility_service_description">Permite a M detectar qué app está abierta y qué acción realizas (escribiendo, chat, música o video) para compartir tu estado por BLE en tiempo real sin guardar texto privado.</string>
+</resources>
