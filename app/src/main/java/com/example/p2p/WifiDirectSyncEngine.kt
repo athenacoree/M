@@ -74,6 +74,7 @@ class WifiDirectSyncEngine(private val context: Context) {
     private var latestLocalPulse = LocalDevicePulse()
     private val discoveredMDevices = mutableSetOf<String>()
     private var connectAttemptedFor = mutableSetOf<String>()
+    @Volatile private var lastConnectAttemptMillis = 0L
     private var socketJob: Job? = null
     @Volatile private var activeServerSocket: ServerSocket? = null
     @Volatile private var activeClientSocket: Socket? = null
@@ -123,6 +124,7 @@ class WifiDirectSyncEngine(private val context: Context) {
                         } else {
                             closeSocket()
                             _p2pPeerPulse.value = null
+                            connectAttemptedFor.clear()
                             if (isStarted) _state.value = WifiDirectState.DISCOVERING
                         }
                     }
@@ -226,7 +228,15 @@ class WifiDirectSyncEngine(private val context: Context) {
                 val mgr = manager ?: return@launch
                 val ch = channel ?: return@launch
                 while (isActive) {
-                    if (_state.value != WifiDirectState.CONNECTED && hasWifiDirectPermission()) {
+                    if (_state.value == WifiDirectState.CONNECTING &&
+                        System.currentTimeMillis() - lastConnectAttemptMillis > 25_000L
+                    ) {
+                        connectAttemptedFor.clear()
+                        _state.value = WifiDirectState.DISCOVERING
+                    }
+                    if (_state.value != WifiDirectState.CONNECTED &&
+                        _state.value != WifiDirectState.CONNECTING && hasWifiDirectPermission()
+                    ) {
                         _state.value = WifiDirectState.DISCOVERING
                         val request = WifiP2pDnsSdServiceRequest.newInstance()
                         mgr.clearServiceRequests(ch, object : WifiP2pManager.ActionListener {
@@ -245,7 +255,6 @@ class WifiDirectSyncEngine(private val context: Context) {
                         mgr.discoverPeers(ch, null)
                     }
                     delay(20_000L)
-                    connectAttemptedFor.clear()
                 }
             }
     }
@@ -256,6 +265,7 @@ class WifiDirectSyncEngine(private val context: Context) {
         val ch = channel ?: return
         if (!hasWifiDirectPermission()) return
         _state.value = WifiDirectState.CONNECTING
+        lastConnectAttemptMillis = System.currentTimeMillis()
         val config =
             WifiP2pConfig().apply {
                 this.deviceAddress = deviceAddress
