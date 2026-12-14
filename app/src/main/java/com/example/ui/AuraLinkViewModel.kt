@@ -35,7 +35,7 @@ data class MUiState(
     val showOnlyActiveDetails: Boolean = true,
     val wigglesEnabled: Boolean = true,
     val localPulse: LocalDevicePulse = LocalDevicePulse(),
-    val currentBleName: String = "M-B085-W-MA-AC-Mi Teléfono",
+    val currentBleName: String = "Preparando…",
     val isBluetoothEnabled: Boolean = false,
     val isAdvertising: Boolean = false,
     val isSearching: Boolean = false,
