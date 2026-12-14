@@ -50,8 +50,8 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
+      // Keep test installs separate from the production package and signing identity.
+      applicationIdSuffix = ".test"
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
