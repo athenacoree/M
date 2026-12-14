@@ -245,7 +245,7 @@ object BleProtocol {
             val fallbackBattery =
                 existingDevice?.batteryPercent
                     ?: fallbackMeta?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100)
-                    ?: 85
+                    ?: 0
             val fallbackCharging =
                 existingDevice?.isCharging ?: (fallbackMeta?.groupValues?.getOrNull(2) == "C")
 
